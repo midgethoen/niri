@@ -62,7 +62,7 @@ use crate::utils::{expand_home_path, Flag, MergeWith as _};
 pub use crate::window_rule::{
     FloatingPosition, OnXdgActivate, PopupsRule, RelativeTo, ResolvedPopupsRules, WindowRule,
 };
-pub use crate::workspace::{Workspace, WorkspaceLayoutPart};
+pub use crate::workspace::{Workspace, WorkspaceIndex, WorkspaceIndexRule, WorkspaceLayoutPart};
 
 const RECURSION_LIMIT: u8 = 10;
 
@@ -91,6 +91,7 @@ pub struct Config {
     pub switch_events: SwitchBinds,
     pub debug: Debug,
     pub workspaces: Vec<Workspace>,
+    pub workspace_index_rules: Vec<WorkspaceIndexRule>,
     pub recent_windows: RecentWindows,
 }
 
@@ -217,7 +218,19 @@ where
                 "spawn-sh-at-startup" => m_push!(spawn_sh_at_startup),
                 "window-rule" => m_push!(window_rules),
                 "layer-rule" => m_push!(layer_rules),
-                "workspace" => m_push!(workspaces),
+                "workspace" => {
+                    // `workspace 3 { }` is a rule for whatever sits at that index,
+                    // `workspace "name" { }` declares a named workspace.
+                    let is_index = node
+                        .arguments
+                        .first()
+                        .is_some_and(|arg| matches!(*arg.literal, knuffel::ast::Literal::Int(_)));
+                    if is_index {
+                        m_push!(workspace_index_rules)
+                    } else {
+                        m_push!(workspaces)
+                    }
+                }
 
                 // Single-part sections.
                 "binds" => {
@@ -2334,6 +2347,7 @@ mod tests {
                     layout: None,
                 },
             ],
+            workspace_index_rules: [],
             recent_windows: RecentWindows {
                 on: false,
                 debounce_ms: 750,
@@ -2431,6 +2445,47 @@ mod tests {
             },
         }
         "#);
+    }
+
+    #[test]
+    fn parse_workspace_index_rules() {
+        let parsed = do_parse(
+            r##"
+            workspace "chat"
+            workspace 2 {
+                layout {
+                    gaps 32
+                    focus-ring {
+                        active-color "#a3be8c"
+                    }
+                }
+            }
+            "##,
+        );
+
+        assert_eq!(parsed.workspaces.len(), 1);
+        assert_eq!(parsed.workspaces[0].name.0, "chat");
+
+        assert_eq!(parsed.workspace_index_rules.len(), 1);
+        let rule = &parsed.workspace_index_rules[0];
+        assert_eq!(rule.index, WorkspaceIndex(2));
+        let layout = &rule.layout.as_ref().unwrap().0;
+        assert_eq!(layout.gaps.map(|g| g.0), Some(32.));
+        assert_eq!(
+            layout.focus_ring.as_ref().unwrap().active_color,
+            Some(Color::from_rgba8_unpremul(0xa3, 0xbe, 0x8c, 0xff)),
+        );
+    }
+
+    #[test]
+    fn workspace_index_rules_are_validated() {
+        assert!(Config::parse_mem("workspace 0").is_err());
+        assert!(Config::parse_mem("workspace 1\nworkspace 1").is_err());
+        assert!(Config::parse_mem(r#"workspace 1 { open-on-output "eDP-1"; }"#).is_err());
+        assert!(
+            Config::parse_mem(r#"workspace 1 { layout { empty-workspace-above-first; } }"#)
+                .is_err()
+        );
     }
 
     fn diff_lines(expected: &str, actual: &str) -> String {

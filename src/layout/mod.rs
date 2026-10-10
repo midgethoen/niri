@@ -373,6 +373,8 @@ pub struct Layout<W: LayoutElement> {
     overview_progress: Option<OverviewProgress>,
     /// Configurable properties of the layout.
     options: Rc<Options>,
+    /// Layout overrides keyed by 1-based workspace index, from `workspace N { layout {} }`.
+    workspace_index_layouts: Vec<(u8, LayoutPart)>,
 }
 
 #[derive(Debug)]
@@ -688,6 +690,15 @@ impl Options {
     }
 }
 
+/// Collects `workspace N { layout {} }` rules as (1-based index, overrides).
+fn workspace_index_layouts(config: &Config) -> Vec<(u8, LayoutPart)> {
+    config
+        .workspace_index_rules
+        .iter()
+        .filter_map(|rule| Some((rule.index.0, rule.layout.clone()?.0)))
+        .collect()
+}
+
 impl OverviewProgress {
     fn value(&self) -> f64 {
         match self {
@@ -729,11 +740,13 @@ impl<W: LayoutElement> Layout<W> {
             overview_open: false,
             overview_progress: None,
             options: Rc::new(options),
+            workspace_index_layouts: Vec::new(),
         }
     }
 
     fn with_options_and_workspaces(clock: Clock, config: &Config, options: Options) -> Self {
         let opts = Rc::new(options);
+        let workspace_index_layouts = workspace_index_layouts(config);
 
         let workspaces = config
             .workspaces
@@ -754,6 +767,7 @@ impl<W: LayoutElement> Layout<W> {
             overview_open: false,
             overview_progress: None,
             options: opts,
+            workspace_index_layouts,
         }
     }
 
@@ -3000,6 +3014,9 @@ impl<W: LayoutElement> Layout<W> {
             }
         }
 
+        // Index rules reach the workspaces on the next refresh().
+        self.workspace_index_layouts = workspace_index_layouts(config);
+
         self.update_options(Options::from_config(config));
     }
 
@@ -4887,6 +4904,7 @@ impl<W: LayoutElement> Layout<W> {
 
         self.is_active = is_active;
 
+        let workspace_index_layouts = &self.workspace_index_layouts;
         let mut ongoing_scrolling_dnd = self.dnd.is_some().then_some(true);
 
         if let Some(InteractiveMoveState::Moving(move_)) = &mut self.interactive_move {
@@ -4935,6 +4953,14 @@ impl<W: LayoutElement> Layout<W> {
                     }
 
                     for (ws_idx, ws) in mon.workspaces.iter_mut().enumerate() {
+                        // Workspace indices are 1-based. Syncing here covers every way the
+                        // workspace order can change.
+                        let index_layout = workspace_index_layouts
+                            .iter()
+                            .find(|(idx, _)| usize::from(*idx) == ws_idx + 1)
+                            .map(|(_, layout)| layout);
+                        ws.update_index_layout_config(index_layout);
+
                         let is_focused = is_active && ws_idx == mon.active_workspace_idx;
                         ws.refresh(is_active, is_focused);
 
@@ -4956,6 +4982,7 @@ impl<W: LayoutElement> Layout<W> {
             }
             MonitorSet::NoOutputs { workspaces, .. } => {
                 for ws in workspaces {
+                    ws.update_index_layout_config(None);
                     ws.refresh(false, false);
                     ws.view_offset_gesture_end(None);
                 }

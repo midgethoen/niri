@@ -107,8 +107,13 @@ pub struct Workspace<W: LayoutElement> {
     /// Optional name of this workspace.
     pub(super) name: Option<String>,
 
-    /// Layout config overrides for this workspace.
+    /// Layout config overrides for this workspace's name.
     layout_config: Option<niri_config::LayoutPart>,
+
+    /// Layout config overrides for this workspace's current index on its monitor.
+    ///
+    /// Kept in sync by `Layout::refresh()` from `workspace N { layout {} }` rules.
+    index_layout_config: Option<niri_config::LayoutPart>,
 
     /// Unique ID of this workspace.
     id: WorkspaceId,
@@ -275,6 +280,7 @@ impl<W: LayoutElement> Workspace<W> {
             options,
             name: config.map(|c| c.name.0),
             layout_config,
+            index_layout_config: None,
             id: WorkspaceId::next(),
         }
     }
@@ -337,6 +343,7 @@ impl<W: LayoutElement> Workspace<W> {
             options,
             name: config.map(|c| c.name.0),
             layout_config,
+            index_layout_config: None,
             id: WorkspaceId::next(),
         }
     }
@@ -404,6 +411,7 @@ impl<W: LayoutElement> Workspace<W> {
         let scale = self.scale.fractional_scale();
         let options = Rc::new(
             Options::clone(&base_options)
+                .with_merged_layout(self.index_layout_config.as_ref())
                 .with_merged_layout(self.layout_config.as_ref())
                 .adjusted_for_scale(scale),
         );
@@ -439,6 +447,15 @@ impl<W: LayoutElement> Workspace<W> {
         }
 
         self.layout_config = layout_config;
+        self.update_config(self.base_options.clone());
+    }
+
+    pub fn update_index_layout_config(&mut self, layout_config: Option<&niri_config::LayoutPart>) {
+        if self.index_layout_config.as_ref() == layout_config {
+            return;
+        }
+
+        self.index_layout_config = layout_config.cloned();
         self.update_config(self.base_options.clone());
     }
 
@@ -2038,6 +2055,7 @@ impl<W: LayoutElement> Workspace<W> {
         assert!(scale.is_finite());
 
         let options = Options::clone(&self.base_options)
+            .with_merged_layout(self.index_layout_config.as_ref())
             .with_merged_layout(self.layout_config.as_ref())
             .adjusted_for_scale(scale);
         assert_eq!(

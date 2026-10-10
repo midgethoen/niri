@@ -108,3 +108,29 @@ workspace "uncentered" {
     }
 }
 ```
+
+### Layout overrides by workspace index
+
+<sup>Since: next release</sup>
+
+Dynamic workspaces have no name, but you can still give the workspace at a given position on its monitor its own layout settings.
+Write `workspace` with a number instead of a string:
+
+```kdl
+// Whatever workspace is currently second on each monitor gets a green focus ring.
+workspace 2 {
+    layout {
+        focus-ring {
+            active-color "#a3be8c"
+        }
+    }
+}
+```
+
+The index is 1-based and matches `focus-workspace 2` and the `idx` in `niri msg workspaces`.
+The override follows the position, not the workspace: after moving a workspace up or down, or closing the last window on one, every workspace picks up the settings of its new index.
+This is handy for telling workspaces apart at a glance.
+
+Unlike `workspace "name"`, this doesn't create a workspace and doesn't keep it around when it's empty.
+`open-on-output` isn't accepted here, and the `layout {}` block has the same restrictions as for named workspaces.
+When a named workspace sits at an index that also has a rule, the named workspace's own `layout {}` wins for the settings it sets.
