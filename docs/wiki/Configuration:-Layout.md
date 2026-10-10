@@ -294,6 +294,26 @@ layout {
 }
 ```
 
+#### Per-workspace colors
+
+<sup>Since: next release</sup>
+
+Instead of one `active-color`, you can give a list with `active-colors`.
+Every workspace then picks one color by its id, cycling through the list, and keeps it for as long as it exists.
+This tells workspaces apart at a glance without naming them, and the colors stay put when workspaces are added, removed or reordered.
+
+```kdl
+layout {
+    focus-ring {
+        active-colors "#a3be8c" "#bf616a" "#ebcb8b" "#b48ead" "#d08770"
+    }
+}
+```
+
+The first color doubles as the plain `active-color`.
+A later `active-color` or `active-gradient`, for example in a [named workspace's `layout {}`](./Configuration:-Named-Workspaces.md#layout-config-overrides) or a [window rule](./Configuration:-Window-Rules.md), replaces the whole list.
+Workspace ids are only unique within a session, so neighbors can happen to share a color.
+
 #### Width
 
 Set the thickness of the border in logical pixels.

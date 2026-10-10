@@ -2,7 +2,8 @@ use knuffel::errors::DecodeError;
 use niri_ipc::{ColumnDisplay, SizeChange};
 
 use crate::appearance::{
-    Border, FocusRing, InsertHint, Shadow, TabIndicator, DEFAULT_BACKGROUND_COLOR,
+    merge_active_colors, Border, FocusRing, InsertHint, Shadow, TabIndicator,
+    DEFAULT_BACKGROUND_COLOR,
 };
 use crate::utils::{expect_only_children, Flag, MergeWith};
 use crate::{BorderRule, Color, FloatOrInt, InsertHintPart, ShadowRule, TabIndicatorPart};
@@ -24,6 +25,10 @@ pub struct Layout {
     pub gaps: f64,
     pub struts: Struts,
     pub background_color: Color,
+    /// `active-colors` of the focus ring; a workspace picks one by its id.
+    pub focus_ring_colors: Vec<Color>,
+    /// `active-colors` of the border; a workspace picks one by its id.
+    pub border_colors: Vec<Color>,
 }
 
 impl Default for Layout {
@@ -52,6 +57,8 @@ impl Default for Layout {
                 PresetSize::Proportion(2. / 3.),
             ],
             background_color: DEFAULT_BACKGROUND_COLOR,
+            focus_ring_colors: Vec::new(),
+            border_colors: Vec::new(),
         }
     }
 }
@@ -82,6 +89,19 @@ impl MergeWith<LayoutPart> for Layout {
 
         if let Some(x) = part.default_column_width {
             self.default_column_width = x.0;
+        }
+
+        if let Some(part) = &part.focus_ring {
+            merge_active_colors(&mut self.focus_ring_colors, part);
+            if let Some(first) = self.focus_ring_colors.first() {
+                self.focus_ring.active_color = *first;
+            }
+        }
+        if let Some(part) = &part.border {
+            merge_active_colors(&mut self.border_colors, part);
+            if let Some(first) = self.border_colors.first() {
+                self.border.active_color = *first;
+            }
         }
 
         if self.preset_column_widths.is_empty() {

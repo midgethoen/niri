@@ -232,12 +232,14 @@ impl<W: LayoutElement> Workspace<W> {
             Self::normalize_original_outputs(&mut original_outputs, &output);
         }
 
+        let id = WorkspaceId::next();
         let layout_config = config.as_mut().and_then(|c| c.layout.take().map(|x| x.0));
 
         let scale = output.current_scale();
         let options = Rc::new(
             Options::clone(&base_options)
                 .with_merged_layout(layout_config.as_ref())
+                .for_workspace(id)
                 .adjusted_for_scale(scale.fractional_scale()),
         );
 
@@ -281,7 +283,7 @@ impl<W: LayoutElement> Workspace<W> {
             name: config.map(|c| c.name.0),
             layout_config,
             index_layout_config: None,
-            id: WorkspaceId::next(),
+            id,
         }
     }
 
@@ -295,12 +297,14 @@ impl<W: LayoutElement> Workspace<W> {
             .map(|c| c.open_on_output.iter().cloned().map(OutputId).collect())
             .unwrap_or_default();
 
+        let id = WorkspaceId::next();
         let layout_config = config.as_mut().and_then(|c| c.layout.take().map(|x| x.0));
 
         let scale = smithay::output::Scale::Integer(1);
         let options = Rc::new(
             Options::clone(&base_options)
                 .with_merged_layout(layout_config.as_ref())
+                .for_workspace(id)
                 .adjusted_for_scale(scale.fractional_scale()),
         );
 
@@ -344,7 +348,7 @@ impl<W: LayoutElement> Workspace<W> {
             name: config.map(|c| c.name.0),
             layout_config,
             index_layout_config: None,
-            id: WorkspaceId::next(),
+            id,
         }
     }
 
@@ -413,6 +417,7 @@ impl<W: LayoutElement> Workspace<W> {
             Options::clone(&base_options)
                 .with_merged_layout(self.index_layout_config.as_ref())
                 .with_merged_layout(self.layout_config.as_ref())
+                .for_workspace(self.id)
                 .adjusted_for_scale(scale),
         );
 
@@ -2057,6 +2062,7 @@ impl<W: LayoutElement> Workspace<W> {
         let options = Options::clone(&self.base_options)
             .with_merged_layout(self.index_layout_config.as_ref())
             .with_merged_layout(self.layout_config.as_ref())
+            .for_workspace(self.id)
             .adjusted_for_scale(scale);
         assert_eq!(
             &*self.options, &options,

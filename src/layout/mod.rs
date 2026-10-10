@@ -684,6 +684,20 @@ impl Options {
         self
     }
 
+    /// Picks this workspace's colors from the `active-colors` lists.
+    fn for_workspace(mut self, id: WorkspaceId) -> Self {
+        let pick = |colors: &[niri_config::Color]| {
+            (!colors.is_empty()).then(|| colors[(id.get() % colors.len() as u64) as usize])
+        };
+        if let Some(color) = pick(&self.layout.focus_ring_colors) {
+            self.layout.focus_ring.active_color = color;
+        }
+        if let Some(color) = pick(&self.layout.border_colors) {
+            self.layout.border.active_color = color;
+        }
+        self
+    }
+
     fn adjusted_for_scale(mut self, scale: f64) -> Self {
         self.layout.gaps = round_logical_in_physical_max1(scale, self.layout.gaps);
         self

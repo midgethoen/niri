@@ -622,7 +622,7 @@ pub enum BlockOutFrom {
     ScreenCapture,
 }
 
-#[derive(knuffel::Decode, Debug, Default, Clone, Copy, PartialEq)]
+#[derive(knuffel::Decode, Debug, Default, Clone, PartialEq)]
 pub struct BorderRule {
     #[knuffel(child)]
     pub off: bool,
@@ -632,6 +632,9 @@ pub struct BorderRule {
     pub width: Option<FloatOrInt<0, 65535>>,
     #[knuffel(child)]
     pub active_color: Option<Color>,
+    /// Several active colors; each workspace picks one by its id.
+    #[knuffel(child, unwrap(arguments), default)]
+    pub active_colors: Vec<Color>,
     #[knuffel(child)]
     pub inactive_color: Option<Color>,
     #[knuffel(child)]
@@ -692,6 +695,8 @@ impl MergeWith<Self> for BorderRule {
             (inactive_color, inactive_gradient),
             (urgent_color, urgent_gradient),
         );
+
+        merge_active_colors(&mut self.active_colors, part);
     }
 }
 
@@ -1099,6 +1104,55 @@ impl MergeWith<BackgroundEffectRule> for BackgroundEffect {
 
         if let Some(x) = part.saturation {
             self.saturation = Some(x.0);
+        }
+    }
+}
+
+/// Merges the `active-colors` list, which a single `active-color` or gradient replaces.
+pub fn merge_active_colors(colors: &mut Vec<Color>, part: &BorderRule) {
+    if !part.active_colors.is_empty() {
+        colors.clone_from(&part.active_colors);
+    } else if part.active_color.is_some() || part.active_gradient.is_some() {
+        colors.clear();
+    }
+}
+
+impl<S> knuffel::DecodeScalar<S> for Color
+where
+    S: knuffel::traits::ErrorSpan,
+{
+    fn type_check(
+        type_name: &Option<knuffel::span::Spanned<knuffel::ast::TypeName, S>>,
+        ctx: &mut knuffel::decode::Context<S>,
+    ) {
+        if let Some(type_name) = &type_name {
+            ctx.emit_error(DecodeError::unexpected(
+                type_name,
+                "type name",
+                "no type name expected for this node",
+            ));
+        }
+    }
+
+    fn raw_decode(
+        val: &knuffel::span::Spanned<knuffel::ast::Literal, S>,
+        ctx: &mut knuffel::decode::Context<S>,
+    ) -> Result<Color, DecodeError<S>> {
+        match &**val {
+            knuffel::ast::Literal::String(ref s) => match Color::from_str(s) {
+                Ok(color) => Ok(color),
+                Err(e) => {
+                    ctx.emit_error(DecodeError::conversion(val, e));
+                    Ok(Color::default())
+                }
+            },
+            _ => {
+                ctx.emit_error(DecodeError::unsupported(
+                    val,
+                    "colors in a list must be strings",
+                ));
+                Ok(Color::default())
+            }
         }
     }
 }

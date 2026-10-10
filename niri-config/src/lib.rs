@@ -1520,6 +1520,8 @@ mod tests {
                     b: 0.25,
                     a: 1.0,
                 },
+                focus_ring_colors: [],
+                border_colors: [],
             },
             prefer_no_csd: true,
             cursor: Cursor {
@@ -1855,6 +1857,7 @@ mod tests {
                             ),
                         ),
                         active_color: None,
+                        active_colors: [],
                         inactive_color: None,
                         urgent_color: None,
                         active_gradient: None,
@@ -1870,6 +1873,7 @@ mod tests {
                             ),
                         ),
                         active_color: None,
+                        active_colors: [],
                         inactive_color: None,
                         urgent_color: None,
                         active_gradient: None,
@@ -2486,6 +2490,45 @@ mod tests {
             Config::parse_mem(r#"workspace 1 { layout { empty-workspace-above-first; } }"#)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn parse_active_colors() {
+        let parsed = do_parse(
+            r##"
+            layout {
+                focus-ring {
+                    active-colors "#a3be8c" "#bf616a"
+                }
+                border {
+                    active-color "#ffffff"
+                    active-colors "#000000"
+                }
+            }
+            workspace 2 {
+                layout {
+                    focus-ring {
+                        active-color "#ffffff"
+                    }
+                }
+            }
+            "##,
+        );
+
+        let green = Color::from_rgba8_unpremul(0xa3, 0xbe, 0x8c, 0xff);
+        let red = Color::from_rgba8_unpremul(0xbf, 0x61, 0x6a, 0xff);
+        assert_eq!(parsed.layout.focus_ring_colors, vec![green, red]);
+        // The first color doubles as the plain active color.
+        assert_eq!(parsed.layout.focus_ring.active_color, green);
+        assert_eq!(parsed.layout.border_colors.len(), 1);
+
+        // A single active-color in an override replaces the list.
+        let mut layout = parsed.layout.clone();
+        let rule = &parsed.workspace_index_rules[0].layout.as_ref().unwrap().0;
+        layout.merge_with(rule);
+        assert!(layout.focus_ring_colors.is_empty());
+
+        assert!(Config::parse_mem(r#"layout { focus-ring { active-colors 1 2 3 4; } }"#).is_err());
     }
 
     fn diff_lines(expected: &str, actual: &str) -> String {
